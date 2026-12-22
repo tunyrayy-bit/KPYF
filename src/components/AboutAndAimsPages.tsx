@@ -41,10 +41,14 @@ export const AboutPage: React.FC<AboutPageProps> = ({ data, onNavigate }) => {
         <div className="lg:col-span-4 bg-white border border-[#E2E7E3] rounded-xl p-6 space-y-3">
           <div className="flex items-center gap-3">
             <img
-              src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
+              src={
+                !branding.logoUrl || branding.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                  ? '/assets/aistudio/kpyf_logo_transparent.png'
+                  : branding.logoUrl
+              }
               alt="KPYF Logo"
               referrerPolicy="no-referrer"
-              className="w-14 h-14 rounded-full object-cover border border-[#E2E7E3]"
+              className="w-20 h-20 object-contain shrink-0"
             />
             <div>
               <p className="font-semibold text-[#0F1F2E]">{branding.shortName}</p>

@@ -346,13 +346,14 @@ export const MarathonPortal: React.FC<MarathonPortalProps> = ({
             <div className="flex items-center gap-3.5">
               <img
                 src={
-                  branding.marathonLogoUrl ||
-                  branding.logoUrl ||
-                  '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'
+                  !(branding.marathonLogoUrl || branding.logoUrl) ||
+                  (branding.marathonLogoUrl || branding.logoUrl).includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                    ? '/assets/aistudio/kpyf_logo_transparent.png'
+                    : branding.marathonLogoUrl || branding.logoUrl
                 }
                 alt="Harmony Marathon 2027 Logo"
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-full object-cover border-2 border-[#E5A928] bg-white"
+                className="w-16 h-16 object-contain shrink-0"
               />
               <div>
                 <p className="text-[11px] uppercase tracking-widest text-[#E5A928] font-semibold">
@@ -1599,10 +1600,14 @@ export const MarathonPortal: React.FC<MarathonPortalProps> = ({
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-2xl w-full p-8 border-4 border-[#0B6E4F] space-y-5 text-center print-only-card">
             <img
-              src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
+              src={
+                !branding.logoUrl || branding.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                  ? '/assets/aistudio/kpyf_logo_transparent.png'
+                  : branding.logoUrl
+              }
               alt="KPYF Logo"
               referrerPolicy="no-referrer"
-              className="w-16 h-16 rounded-full mx-auto object-cover border border-[#E5A928]"
+              className="w-24 h-24 mx-auto object-contain"
             />
             <p className="text-xs uppercase tracking-widest text-[#A67410] font-bold">
               {marathonConfig.celebration} · Official Certificate of Participation

@@ -175,9 +175,9 @@ function AppShell() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
-                src="/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg"
+                src="/assets/aistudio/kpyf_logo_transparent.png"
                 alt="KPYF Logo"
-                className="h-9 w-9 rounded-full object-cover border border-[#E2E7E3]"
+                className="h-12 w-12 object-contain shrink-0"
               />
               <span className="font-serif text-lg sm:text-xl font-bold text-[#0F1F2E]">
                 Kwara Progressive Youth Forum
@@ -195,9 +195,9 @@ function AppShell() {
         <main className="flex-1 flex items-center justify-center p-6">
           <div className="bg-white border border-[#E2E7E3] rounded-xl p-8 max-w-md w-full text-center space-y-4">
             <img
-              src="/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg"
+              src="/assets/aistudio/kpyf_logo_transparent.png"
               alt="KPYF Logo"
-              className="w-16 h-16 rounded-full mx-auto object-cover border-2 border-[#E5A928]"
+              className="w-24 h-24 mx-auto object-contain"
             />
             <h1 className="font-serif text-2xl font-bold text-[#0F1F2E]">
               Kwara Progressive Youth Forum
@@ -227,9 +227,9 @@ function AppShell() {
       <div className="min-h-screen flex items-center justify-center bg-[#F8F9F7] p-6">
         <div className="text-center space-y-3">
           <img
-            src="/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg"
+            src="/assets/aistudio/kpyf_logo_transparent.png"
             alt="KPYF Logo"
-            className="w-16 h-16 rounded-full mx-auto object-cover border-2 border-[#E5A928]"
+            className="w-24 h-24 mx-auto object-contain"
           />
           <p className="font-serif text-lg font-bold text-[#0F1F2E]">
             Kwara Progressive Youth Forum

@@ -22,8 +22,8 @@ export const DEFAULT_BRANDING = {
   email: 'kwaraprogressiveyouthforum@gmail.com',
   registrationNo: 'KW/MSYD/GRO/61/VOL.II/026/001',
   whatsappNumber: '2348000000000',
-  logoUrl: '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg',
-  marathonLogoUrl: '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg',
+  logoUrl: '/assets/aistudio/kpyf_logo_transparent.png',
+  marathonLogoUrl: '/assets/aistudio/kpyf_logo_transparent.png',
   heroImageUrl: '/src/assets/images/hero_kpyf_youth_1795702464068.jpg',
   marathonHeroImageUrl: '/src/assets/images/hero_harmony_marathon_1795702464111.jpg',
 };

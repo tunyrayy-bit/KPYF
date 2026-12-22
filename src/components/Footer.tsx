@@ -115,10 +115,14 @@ export const Footer: React.FC<FooterProps> = ({ branding, onNavigate }) => {
           <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-3">
               <img
-                src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
+                src={
+                  !branding.logoUrl || branding.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                    ? '/assets/aistudio/kpyf_logo_transparent.png'
+                    : branding.logoUrl
+                }
                 alt="KPYF Emblem"
                 referrerPolicy="no-referrer"
-                className="h-12 w-12 rounded-full object-cover border border-slate-700"
+                className="h-16 w-16 object-contain shrink-0"
               />
               <div>
                 <h3 className="font-serif text-xl font-bold text-white">{branding.orgName}</h3>

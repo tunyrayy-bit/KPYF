@@ -36,10 +36,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F]"
         >
           <img
-            src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
+            src={
+              !branding.logoUrl || branding.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                ? '/assets/aistudio/kpyf_logo_transparent.png'
+                : branding.logoUrl
+            }
             alt="KPYF Logo"
             referrerPolicy="no-referrer"
-            className="h-9 w-9 rounded-full object-cover border border-[#E2E7E3]"
+            className="h-12 w-12 object-contain shrink-0"
           />
           <span className="font-serif text-base sm:text-lg xl:text-xl font-bold tracking-tight text-[#0F1F2E] whitespace-nowrap shrink-0">
             Kwara Progressive Youth Forum

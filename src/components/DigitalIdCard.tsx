@@ -164,37 +164,36 @@ export async function renderDigitalIdPng(
   ctx.stroke();
 
   // Load logo & member photo in parallel
-  const logoSrc = branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg';
+  const rawLogo = branding.logoUrl || '';
+  const logoSrc =
+    !rawLogo || rawLogo.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+      ? '/assets/aistudio/kpyf_logo_transparent.png'
+      : rawLogo;
   const [logoImg, photoImg] = await Promise.all([
     loadImage(logoSrc),
     member.photoDataUrl ? loadImage(member.photoDataUrl) : Promise.resolve(null),
   ]);
 
-  // Circular Logo
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(92, 74, 40, 0, Math.PI * 2);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.clip();
+  // Standalone Logo (no circle clip, no outer border ring)
   if (logoImg) {
-    drawCoverImage(ctx, logoImg, 52, 34, 80, 80);
+    const maxLW = 96;
+    const maxLH = 92;
+    const ratio = Math.min(maxLW / Math.max(1, logoImg.width), maxLH / Math.max(1, logoImg.height));
+    const lw = logoImg.width * ratio;
+    const lh = logoImg.height * ratio;
+    const lx = 50 + (maxLW - lw) / 2;
+    const ly = 26 + (maxLH - lh) / 2;
+    ctx.drawImage(logoImg, lx, ly, lw, lh);
   }
-  ctx.restore();
-  ctx.beginPath();
-  ctx.arc(92, 74, 40, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(229,169,40,0.85)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
 
   // Organisation Title & Motto
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 30px Georgia, serif';
-  ctx.fillText(branding.orgName || 'Kwara Progressive Youth Forum', 152, 70);
+  ctx.fillText(branding.orgName || 'Kwara Progressive Youth Forum', 162, 70);
 
   ctx.fillStyle = '#E5A928';
   ctx.font = '600 18px "Plus Jakarta Sans", Arial, sans-serif';
-  ctx.fillText(branding.motto || 'Unity · Youth · Progress', 152, 100);
+  ctx.fillText(branding.motto || 'Unity · Youth · Progress', 162, 100);
 
   // Right header label
   ctx.textAlign = 'right';
@@ -398,10 +397,14 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
           <div className="flex items-center justify-between gap-3 border-b border-white/15 pb-4">
             <div className="flex items-center gap-3 min-w-0">
               <img
-                src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
+                src={
+                  !branding.logoUrl || branding.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                    ? '/assets/aistudio/kpyf_logo_transparent.png'
+                    : branding.logoUrl
+                }
                 alt="KPYF Logo"
                 referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-full object-cover bg-white border border-[#E5A928]/70 shrink-0"
+                className="w-16 h-16 object-contain shrink-0"
               />
               <div className="min-w-0">
                 <p className="font-serif text-base font-bold leading-tight truncate">

@@ -63,10 +63,14 @@ export const HomePage: React.FC<HomePageProps> = ({ data, onNavigate }) => {
           <div className="lg:col-span-8 space-y-6">
             <div className="flex items-center gap-4">
               <img
-                src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
+                src={
+                  !branding.logoUrl || branding.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                    ? '/assets/aistudio/kpyf_logo_transparent.png'
+                    : branding.logoUrl
+                }
                 alt="Kwara Progressive Youth Forum Official Logo"
                 referrerPolicy="no-referrer"
-                className="h-16 w-16 sm:h-20 sm:w-20 rounded-full object-cover border-2 border-[#E5A928] bg-white"
+                className="h-24 w-24 sm:h-28 sm:w-28 object-contain shrink-0"
               />
               <div className="text-xs sm:text-sm text-slate-300 space-y-0.5">
                 <p className="font-semibold text-[#E5A928] tracking-wide">

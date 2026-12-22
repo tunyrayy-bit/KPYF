@@ -511,10 +511,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="space-y-2">
                     <p className="text-xs font-semibold">Official KPYF Logo</p>
                     <img
-                      src={brandingForm.logoUrl}
+                      src={
+                        !brandingForm.logoUrl || brandingForm.logoUrl.includes('NEW_UPDATED_LOGO_7b984e82.jpeg')
+                          ? '/assets/aistudio/kpyf_logo_transparent.png'
+                          : brandingForm.logoUrl
+                      }
                       alt="Current Logo"
                       referrerPolicy="no-referrer"
-                      className="w-16 h-16 rounded-full object-cover border"
+                      className="w-24 h-24 object-contain"
                     />
                     <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#E2E7E3] text-xs font-semibold cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
