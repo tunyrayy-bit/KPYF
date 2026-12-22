@@ -415,8 +415,21 @@ app.post('/api/members/apply', optionalAuth, async (req: AuthRequest, res) => {
   try {
     const parsed = memberApplySchema.safeParse(req.body);
     if (!parsed.success) {
+      const labels: Record<string, string> = {
+        fullName: 'Full Name (at least 2 characters)',
+        email: 'valid Email Address',
+        phone: 'Phone Number (at least 7 digits)',
+        stateOfOrigin: 'State of Origin',
+        lga: 'Local Government Area (LGA)',
+        category: 'Membership Category',
+        privacyConsent: 'Privacy Consent checkbox',
+        photoDataUrl: 'Profile Photo (under 1 MB)',
+      };
+      const issues = parsed.error.issues
+        .map((i) => labels[String(i.path[0] || '')] || String(i.path[0] || 'required field'))
+        .filter((v, idx, arr) => arr.indexOf(v) === idx);
       return res.status(400).json({
-        error: 'Please complete all required membership fields and accept the privacy consent.',
+        error: `Please complete or correct: ${issues.join(', ')}.`,
       });
     }
     const data = parsed.data;

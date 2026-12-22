@@ -1,6 +1,6 @@
 // src/App.tsx
 import React, { useCallback, useEffect, useState } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
@@ -135,6 +135,33 @@ function writeCachedBootstrap(data: PublicBootstrapData) {
   }
 }
 
+function extractApiErrorMessage(body: unknown, status: number): string {
+  if (body && typeof body === 'object') {
+    const obj = body as { error?: unknown; detail?: unknown; message?: unknown };
+    if (typeof obj.error === 'string' && obj.error.trim()) {
+      return typeof obj.detail === 'string' && obj.detail.trim()
+        ? `${obj.error} (${obj.detail})`
+        : obj.error;
+    }
+    if (obj.error && typeof obj.error === 'object') {
+      const nested = obj.error as { message?: unknown; code?: unknown };
+      if (typeof nested.message === 'string' && nested.message.trim()) {
+        return nested.message;
+      }
+      if (typeof nested.code === 'string' && nested.code.trim()) {
+        return nested.code;
+      }
+    }
+    if (typeof obj.message === 'string' && obj.message.trim()) {
+      return obj.message;
+    }
+    if (typeof obj.detail === 'string' && obj.detail.trim()) {
+      return obj.detail;
+    }
+  }
+  return `HTTP ${status}`;
+}
+
 function describeFetchError(err: unknown): string {
   if (err instanceof Error) {
     if (err.name === 'AbortError') return 'Connection timed out while contacting the server.';
@@ -196,6 +223,7 @@ class AppErrorBoundary extends React.Component<
 }
 
 function AppShell() {
+  const { authError, clearAuthError, signInWithGoogle, signingIn } = useAuth();
   const initialRoute = readInitialRoute();
   const [initialState] = useState(() => readInitialBootstrap());
   const [currentPage, setCurrentPage] = useState<PageKey>(initialRoute.page);
@@ -226,12 +254,13 @@ function AppShell() {
         const contentType = res.headers.get('content-type') || '';
         if (!res.ok) {
           let serverDetail = `HTTP ${res.status}`;
-          if (contentType.includes('application/json')) {
+          if (res.status === 404) {
+            serverDetail =
+              'Backend API not found on this domain (HTTP 404). Open the official published KPYF app URL for live database, sign-in, and registrations.';
+          } else if (contentType.includes('application/json')) {
             try {
-              const errBody = (await res.json()) as { error?: string; detail?: string };
-              serverDetail = errBody.detail
-                ? `${errBody.error || `HTTP ${res.status}`} (${errBody.detail})`
-                : errBody.error || `HTTP ${res.status}`;
+              const errBody = await res.json();
+              serverDetail = extractApiErrorMessage(errBody, res.status);
             } catch {
               // Keep HTTP status fallback
             }
@@ -298,6 +327,31 @@ function AppShell() {
         onNavigate={(p, nextMemberTab) => handleNavigate(p, undefined, nextMemberTab)}
         branding={bootstrap.settings.branding}
       />
+
+      {authError && (
+        <div className="bg-rose-50 border-b border-rose-200 px-4 py-2.5 text-xs text-rose-950 no-print">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium">{authError}</span>
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => signInWithGoogle(true)}
+                disabled={signingIn}
+                className="font-semibold text-[#0B6E4F] hover:underline disabled:opacity-60"
+              >
+                Use Redirect Sign-In
+              </button>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                className="font-semibold text-rose-800 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {loadError && (
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950 no-print">

@@ -3,8 +3,10 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Copy,
   Edit3,
   Link2,
+  Printer,
   ShieldCheck,
   Trash2,
   Upload,
@@ -35,7 +37,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
   initialSubTab,
   onSubTabChange,
 }) => {
-  const { firebaseUser, account, signInWithGoogle, authFetch, refreshAccount } = useAuth();
+  const { firebaseUser, account, signInWithGoogle, signingIn, authError, authFetch, refreshAccount } = useAuth();
   const [subTab, setSubTab] = useState<MemberSubTab>(
     initialSubTab || (account?.memberProfile ? 'portal' : 'apply')
   );
@@ -72,8 +74,31 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
   });
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isDuplicateError, setIsDuplicateError] = useState(false);
   const [createdMember, setCreatedMember] = useState<MemberRecord | null>(null);
   const [createdNotify, setCreatedNotify] = useState<NotificationStatusPayload | null>(null);
+  const [codeCopied, setCodeCopied] = useState(false);
+
+  // Auto-prefill name & email once Google Sign-In finishes without overwriting user input
+  useEffect(() => {
+    if (!firebaseUser) return;
+    setForm((prev) => ({
+      ...prev,
+      fullName: prev.fullName.trim() ? prev.fullName : firebaseUser.displayName || '',
+      email: prev.email.trim() ? prev.email : firebaseUser.email || '',
+    }));
+  }, [firebaseUser]);
+
+  // Keep selected category aligned when live categories arrive
+  useEffect(() => {
+    if (categories.length === 0) return;
+    setForm((prev) =>
+      categories.some((c) => c.name === prev.category)
+        ? prev
+        : { ...prev, category: categories[0].name }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.settings.membershipCategories]);
 
   const memberChecks: Array<[string, boolean]> = [
     ['Full Name', Boolean(form.fullName.trim())],
@@ -90,9 +115,34 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
     Math.round(((memberChecks.length - memberMissingFields.length) / memberChecks.length) * 100)
   );
 
+  const parseSafeJsonError = async (res: Response, fallback: string): Promise<string> => {
+    if (res.status === 404) {
+      return 'The KPYF registration server is not available on this domain (HTTP 404). Please submit from the official published KPYF app URL.';
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      try {
+        const body = (await res.json()) as { error?: unknown; message?: unknown };
+        if (typeof body.error === 'string' && body.error.trim()) return body.error;
+        if (body.error && typeof body.error === 'object') {
+          const nested = body.error as { message?: unknown };
+          if (typeof nested.message === 'string' && nested.message.trim()) return nested.message;
+        }
+        if (typeof body.message === 'string' && body.message.trim()) return body.message;
+      } catch {
+        // fallback below
+      }
+    }
+    return fallback;
+  };
+
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setErrorMsg('Please upload a JPG, PNG, or WebP photo.');
+      return;
+    }
     if (file.size > 1024 * 1024) {
       setErrorMsg('Profile photo must be under 1 MB.');
       return;
@@ -101,6 +151,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setForm((f) => ({ ...f, photoDataUrl: reader.result as string }));
+        setErrorMsg(null);
       }
     };
     reader.readAsDataURL(file);
@@ -108,27 +159,108 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setErrorMsg(null);
+    setIsDuplicateError(false);
+
+    if (form.fullName.trim().length < 2) {
+      setErrorMsg('Please enter your full name.');
+      return;
+    }
+    if (!form.email.trim() || !form.email.includes('@')) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+    if (form.phone.trim().length < 7) {
+      setErrorMsg('Please enter a valid phone number (at least 7 digits).');
+      return;
+    }
+    if (!form.lga.trim()) {
+      setErrorMsg('Please select or enter your Local Government Area (LGA).');
+      return;
+    }
+    if (!form.privacyConsent) {
+      setErrorMsg('Please tick the privacy consent box before submitting.');
+      return;
+    }
+
+    setSubmitting(true);
     try {
+      const payload = {
+        ...form,
+        fullName: form.fullName.trim(),
+        email: form.email.trim().toLowerCase(),
+        phone: form.phone.trim(),
+        lga: form.lga.trim(),
+        address: form.address.trim(),
+        educationLevel: form.educationLevel.trim(),
+        occupation: form.occupation.trim(),
+        skills: form.skills.trim(),
+        interests: form.interests.trim(),
+      };
       const res = await authFetch('/api/members/apply', {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
-      const json = await res.json();
       if (!res.ok) {
-        setErrorMsg(json.error || 'Could not submit membership application.');
-      } else {
-        setCreatedMember(json.member);
-        setCreatedNotify(json.notificationStatus || null);
-        await refreshAccount();
-        await onRefresh();
+        if (res.status === 409) {
+          setIsDuplicateError(true);
+        }
+        const msg = await parseSafeJsonError(res, 'Could not submit membership application.');
+        setErrorMsg(msg);
+        return;
       }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setErrorMsg(
+          'Unexpected response from server while submitting. Please reload this page and try again.'
+        );
+        return;
+      }
+      const json = await res.json();
+      setCreatedMember(json.member);
+      setCreatedNotify(json.notificationStatus || null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      await Promise.allSettled([refreshAccount(), onRefresh()]);
     } catch {
-      setErrorMsg('Network error submitting application.');
+      setErrorMsg('Network error submitting application. Please check your internet connection and retry.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleCopyMemberCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 2500);
+    } catch {
+      setCodeCopied(false);
+    }
+  };
+
+  const handleResetApplication = () => {
+    setCreatedMember(null);
+    setCreatedNotify(null);
+    setErrorMsg(null);
+    setIsDuplicateError(false);
+    setForm({
+      fullName: '',
+      email: '',
+      phone: '',
+      dateOfBirth: '',
+      gender: 'Male',
+      stateOfOrigin: 'Kwara',
+      lga: 'Ilorin West',
+      address: '',
+      educationLevel: '',
+      occupation: '',
+      skills: '',
+      interests: '',
+      category: categories[0]?.name || 'General Youth Member (Proposed)',
+      photoDataUrl: '',
+      privacyConsent: false,
+      websiteHoneypot: '',
+    });
   };
 
   const activeMember = account?.memberProfile || createdMember;
@@ -211,19 +343,24 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
     try {
       const res = await authFetch('/api/members/me', {
         method: 'PUT',
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({
+          ...editForm,
+          fullName: editForm.fullName.trim(),
+          phone: editForm.phone.trim(),
+          lga: editForm.lga.trim(),
+        }),
       });
-      const json = await res.json();
       if (!res.ok) {
-        setEditError(json.error || 'Could not update your membership profile.');
+        const msg = await parseSafeJsonError(res, 'Could not update your membership profile.');
+        setEditError(msg);
       } else {
+        const json = await res.json();
         setEditSuccess('Membership profile and Digital ID card updated successfully.');
         setEditNotify(json.notificationStatus || null);
-        await refreshAccount();
-        await onRefresh();
+        await Promise.allSettled([refreshAccount(), onRefresh()]);
       }
     } catch {
-      setEditError('Network error while saving your updates.');
+      setEditError('Network error while saving your updates. Please check your connection and retry.');
     } finally {
       setEditSaving(false);
     }
@@ -319,30 +456,147 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
             </h2>
 
             {errorMsg && (
-              <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-900">
-                {errorMsg}
+              <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-900 space-y-2.5">
+                <p>{errorMsg}</p>
+                {isDuplicateError && !firebaseUser && (
+                  <button
+                    type="button"
+                    disabled={signingIn}
+                    onClick={() => signInWithGoogle()}
+                    className="px-4 py-2 rounded-lg bg-[#0F1F2E] text-white text-xs font-semibold disabled:opacity-60"
+                  >
+                    {signingIn ? 'Signing in...' : 'Sign In with Google to View Your Record'}
+                  </button>
+                )}
               </div>
             )}
 
             {createdMember ? (
-              <div className="p-6 rounded-xl bg-emerald-50 border border-emerald-200 space-y-3">
-                <div className="flex items-center gap-2 text-[#0B6E4F]">
-                  <CheckCircle2 className="w-5 h-5" />
-                  <h3 className="text-lg font-bold">Application Submitted</h3>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 overflow-hidden">
+                <div className="bg-[#0B6E4F] text-white p-6 space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-6 h-6 text-[#E5A928] shrink-0" />
+                    <div>
+                      <p className="text-[11px] uppercase tracking-widest text-emerald-100 font-semibold">
+                        Final Confirmation Receipt
+                      </p>
+                      <h3 className="font-serif text-2xl font-bold">
+                        Membership Registration Submitted!
+                      </h3>
+                    </div>
+                  </div>
+                  <p className="text-sm text-emerald-50 leading-relaxed">
+                    Thank you, <strong>{createdMember.fullName}</strong>. Your Kwara Progressive Youth Forum membership application has been received and saved successfully.
+                  </p>
                 </div>
-                <p className="text-sm text-[#1F2D27]">
-                  Your unique KPYF reference code is{' '}
-                  <span className="font-mono font-bold">{createdMember.memberCode}</span>. Your application is currently{' '}
-                  <span className="font-semibold uppercase">{createdMember.status}</span> review by the Membership Officer.
-                </p>
-                <NotificationNotice status={createdNotify} email={createdMember.email} />
-                <button
-                  type="button"
-                  onClick={() => switchTab('portal')}
-                  className="px-4 py-2 rounded-lg bg-[#0B6E4F] text-white text-xs font-semibold"
-                >
-                  View Member Dashboard &amp; Card Preview
-                </button>
+
+                <div className="p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white border border-emerald-200">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-[#5A6B62] font-semibold">
+                        Your Unique KPYF Reference Code
+                      </p>
+                      <p className="font-mono text-2xl font-bold text-[#0F1F2E] tabular-nums mt-0.5">
+                        {createdMember.memberCode}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyMemberCode(createdMember.memberCode)}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-[#CBD5CF] bg-[#F8F9F7] hover:bg-[#EDF2EE] text-xs font-semibold text-[#0F1F2E] no-print"
+                    >
+                      {codeCopied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#0B6E4F]" />
+                          <span>Code Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-[#0B6E4F]" />
+                          <span>Copy Reference Code</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-white border border-[#E2E7E3] text-xs">
+                    <div>
+                      <dt className="text-[#5A6B62]">Full Name</dt>
+                      <dd className="font-semibold text-[#0F1F2E] mt-0.5">{createdMember.fullName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5A6B62]">Registered Email</dt>
+                      <dd className="font-semibold text-[#0F1F2E] mt-0.5 break-all">{createdMember.email}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5A6B62]">Phone Number</dt>
+                      <dd className="font-semibold text-[#0F1F2E] mt-0.5">{createdMember.phone}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5A6B62]">Membership Category</dt>
+                      <dd className="font-semibold text-[#0F1F2E] mt-0.5">{createdMember.category}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5A6B62]">LGA / State</dt>
+                      <dd className="font-semibold text-[#0F1F2E] mt-0.5">
+                        {createdMember.lga}, {createdMember.stateOfOrigin}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5A6B62]">Verification Status</dt>
+                      <dd className="font-bold uppercase text-[#0B6E4F] mt-0.5">
+                        {createdMember.status} Review
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <NotificationNotice status={createdNotify} email={createdMember.email} />
+
+                  <div className="p-4 rounded-xl bg-white border border-[#E2E7E3] space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F1F2E]">
+                      What Happens Next
+                    </h4>
+                    <ol className="list-decimal list-inside text-xs text-[#3B4A42] space-y-1.5 leading-relaxed">
+                      <li>Our Membership Officer will review and verify your submitted details.</li>
+                      <li>
+                        Sign in with Google using <strong>{createdMember.email}</strong> to track approval status, update your profile or photo, and save or print your official Digital ID card.
+                      </li>
+                      <li>Keep your reference code (<strong>{createdMember.memberCode}</strong>) for event check-ins and secretariat enquiries.</li>
+                    </ol>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 no-print">
+                    <button
+                      type="button"
+                      onClick={() => switchTab('portal')}
+                      className="px-5 py-2.5 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-xs font-semibold"
+                    >
+                      Open Member Dashboard &amp; Digital ID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('update')}
+                      className="px-4 py-2.5 rounded-lg border border-[#0B6E4F]/30 bg-white hover:bg-emerald-50 text-[#0B6E4F] text-xs font-semibold"
+                    >
+                      Update Profile / Photo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] text-[#0F1F2E] text-xs font-semibold"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Receipt</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetApplication}
+                      className="px-4 py-2.5 rounded-lg text-xs font-semibold text-[#5A6B62] hover:text-[#0F1F2E]"
+                    >
+                      Register Another Member
+                    </button>
+                  </div>
+                </div>
               </div>
             ) : (
               <>
@@ -613,12 +867,26 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                 <p className="text-sm text-slate-200">
                   Sign in with your Google account matching your application email to access your Member Dashboard and Digital ID Card.
                 </p>
+                {authError && (
+                  <div className="p-2.5 rounded-lg bg-rose-500/20 border border-rose-300/40 text-[11px] text-rose-100">
+                    {authError}
+                  </div>
+                )}
                 <button
                   type="button"
+                  disabled={signingIn}
                   onClick={() => signInWithGoogle()}
-                  className="w-full py-2.5 rounded-lg bg-white text-[#0F1F2E] text-xs font-bold"
+                  className="w-full py-2.5 rounded-lg bg-white text-[#0F1F2E] text-xs font-bold disabled:opacity-60"
                 >
-                  Sign In with Google
+                  {signingIn ? 'Signing in...' : 'Sign In with Google'}
+                </button>
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle(true)}
+                  className="w-full py-2 rounded-lg border border-white/30 text-white text-[11px] font-medium hover:bg-white/10 disabled:opacity-60"
+                >
+                  Use Redirect Sign-In (Mobile)
                 </button>
               </div>
             )}
@@ -637,13 +905,29 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
               <p className="text-sm text-[#5A6B62]">
                 Use Google Sign-In with the email address from your KPYF membership application to view your status, digital ID card, and event history.
               </p>
-              <button
-                type="button"
-                onClick={() => signInWithGoogle()}
-                className="px-6 py-3 rounded-lg bg-[#0B6E4F] text-white text-sm font-semibold"
-              >
-                Sign In with Google
-              </button>
+              {authError && (
+                <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 text-left">
+                  {authError}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle()}
+                  className="px-6 py-3 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-sm font-semibold disabled:opacity-60"
+                >
+                  {signingIn ? 'Signing in...' : 'Sign In with Google'}
+                </button>
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle(true)}
+                  className="px-5 py-3 rounded-lg border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] text-[#0F1F2E] text-xs font-semibold disabled:opacity-60"
+                >
+                  Use Redirect Sign-In
+                </button>
+              </div>
             </div>
           ) : !activeMember ? (
             <div className="bg-white border border-[#E2E7E3] rounded-xl p-8 text-center space-y-3">
@@ -794,13 +1078,29 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
               <p className="text-sm text-[#5A6B62]">
                 Sign in with the Google account linked to your KPYF membership record to update your details, upload your passport photo, and save or print your Digital Membership ID card.
               </p>
-              <button
-                type="button"
-                onClick={() => signInWithGoogle()}
-                className="px-6 py-3 rounded-lg bg-[#0B6E4F] text-white text-sm font-semibold"
-              >
-                Sign In with Google
-              </button>
+              {authError && (
+                <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 text-left">
+                  {authError}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle()}
+                  className="px-6 py-3 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-sm font-semibold disabled:opacity-60"
+                >
+                  {signingIn ? 'Signing in...' : 'Sign In with Google'}
+                </button>
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle(true)}
+                  className="px-5 py-3 rounded-lg border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] text-[#0F1F2E] text-xs font-semibold disabled:opacity-60"
+                >
+                  Use Redirect Sign-In
+                </button>
+              </div>
             </div>
           ) : !activeMember || !previewMember ? (
             <div className="bg-white border border-[#E2E7E3] rounded-xl p-8 text-center space-y-3 max-w-xl mx-auto">

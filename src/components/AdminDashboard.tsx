@@ -84,7 +84,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   bootstrap,
   onRefreshPublic,
 }) => {
-  const { account, authFetch, signInWithGoogle } = useAuth();
+  const { account, authFetch, signInWithGoogle, signingIn, authError } = useAuth();
   const [section, setSection] = useState<AdminSection>('overview');
   const [adminData, setAdminData] = useState<AdminOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -285,13 +285,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <p className="text-sm text-[#5A6B62]">
           Sign in with an authorised KPYF Google account to manage content, memberships, athlete registrations, and race results.
         </p>
-        <button
-          type="button"
-          onClick={() => signInWithGoogle()}
-          className="px-6 py-3 rounded-lg bg-[#0B6E4F] text-white text-sm font-semibold"
-        >
-          Sign In with Google
-        </button>
+        {authError && (
+          <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 text-left">
+            {authError}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => signInWithGoogle()}
+            className="px-6 py-3 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-sm font-semibold disabled:opacity-60"
+          >
+            {signingIn ? 'Signing in...' : 'Sign In with Google'}
+          </button>
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => signInWithGoogle(true)}
+            className="px-5 py-3 rounded-lg border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] text-[#0F1F2E] text-xs font-semibold disabled:opacity-60"
+          >
+            Use Redirect Sign-In
+          </button>
+        </div>
       </div>
     );
   }

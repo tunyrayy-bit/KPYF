@@ -74,7 +74,7 @@ export const MarathonPortal: React.FC<MarathonPortalProps> = ({
   onChangeTab,
   onRefresh,
 }) => {
-  const { firebaseUser, account, signInWithGoogle, authFetch, refreshAccount } = useAuth();
+  const { firebaseUser, account, signInWithGoogle, signingIn, authError, authFetch, refreshAccount } = useAuth();
   const { marathonConfig, branding } = data.settings;
   const { liveCounts } = data;
 
@@ -934,13 +934,29 @@ export const MarathonPortal: React.FC<MarathonPortalProps> = ({
               <p className="text-sm text-[#5A6B62]">
                 Use Google Sign-In with the email address from your Harmony Marathon 2027 registration.
               </p>
-              <button
-                type="button"
-                onClick={() => signInWithGoogle()}
-                className="px-6 py-3 rounded-lg bg-[#0B6E4F] text-white text-sm font-semibold"
-              >
-                Sign In with Google
-              </button>
+              {authError && (
+                <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 text-left">
+                  {authError}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle()}
+                  className="px-6 py-3 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-sm font-semibold disabled:opacity-60"
+                >
+                  {signingIn ? 'Signing in...' : 'Sign In with Google'}
+                </button>
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle(true)}
+                  className="px-5 py-3 rounded-lg border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] text-[#0F1F2E] text-xs font-semibold disabled:opacity-60"
+                >
+                  Use Redirect Sign-In
+                </button>
+              </div>
             </div>
           ) : !activeAthlete ? (
             <div className="bg-white border border-[#E2E7E3] rounded-xl p-8 text-center space-y-3">

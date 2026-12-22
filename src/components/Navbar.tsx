@@ -15,7 +15,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigate,
   branding,
 }) => {
-  const { account, firebaseUser, signInWithGoogle } = useAuth();
+  const { account, firebaseUser, signInWithGoogle, signingIn, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
@@ -165,15 +165,33 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ) : !firebaseUser ? (
                     <button
                       type="button"
+                      disabled={signingIn}
                       onClick={() => {
                         setOpenMenu(null);
                         signInWithGoogle();
                       }}
-                      className="w-full text-left px-4 py-2 text-sm text-[#0F1F2E] hover:bg-[#F3F6F4]"
+                      className="w-full text-left px-4 py-2 text-sm text-[#0F1F2E] hover:bg-[#F3F6F4] disabled:opacity-60"
                     >
-                      Sign In (Member / Admin)
+                      {signingIn ? 'Signing in...' : 'Sign In (Member / Admin)'}
                     </button>
                   ) : null}
+                  {firebaseUser && (
+                    <div className="mt-1 pt-1 border-t border-[#E2E7E3]">
+                      <p className="px-4 py-1 text-[11px] text-[#5A6B62] truncate">
+                        {firebaseUser.email}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenu(null);
+                          logout();
+                        }}
+                        className="w-full text-left px-4 py-2 text-sm text-rose-700 hover:bg-rose-50"
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -245,10 +263,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           {!firebaseUser ? (
             <button
               type="button"
+              disabled={signingIn}
               onClick={() => signInWithGoogle()}
-              className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-[#0F1F2E] border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-[#0F1F2E] border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
             >
-              Sign In
+              {signingIn ? 'Signing in...' : 'Sign In'}
             </button>
           ) : !account?.isAdmin ? (
             <button
@@ -294,13 +313,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : !firebaseUser ? (
               <button
                 type="button"
+                disabled={signingIn}
                 onClick={() => {
                   setMobileOpen(false);
                   signInWithGoogle();
                 }}
-                className="w-full py-2.5 px-4 rounded-lg bg-[#0F1F2E] text-white text-sm font-semibold"
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0F1F2E] text-white text-sm font-semibold disabled:opacity-60"
               >
-                Sign In (Member / Admin)
+                {signingIn ? 'Signing in...' : 'Sign In (Member / Admin)'}
               </button>
             ) : (
               <button
@@ -351,16 +371,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Open Admin Dashboard
               </button>
             )}
-            {!firebaseUser && (
+            {!firebaseUser ? (
               <button
                 type="button"
+                disabled={signingIn}
                 onClick={() => {
                   setMobileOpen(false);
                   signInWithGoogle();
                 }}
-                className="w-full py-2.5 px-4 rounded-lg border border-[#E2E7E3] text-[#0F1F2E] text-sm font-medium"
+                className="w-full py-2.5 px-4 rounded-lg border border-[#E2E7E3] text-[#0F1F2E] text-sm font-medium disabled:opacity-60"
               >
-                Sign In with Google
+                {signingIn ? 'Signing in...' : 'Sign In with Google'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  logout();
+                }}
+                className="w-full py-2.5 px-4 rounded-lg border border-rose-200 text-rose-700 text-sm font-medium"
+              >
+                Sign Out ({firebaseUser.email})
               </button>
             )}
             <button
