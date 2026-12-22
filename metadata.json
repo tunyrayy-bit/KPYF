@@ -1,0 +1,6 @@
+{
+  "name": "Kwara Progressive Youth Forum (KPYF) & Harmony Marathon 2027",
+  "description": "Official digital platform of the Kwara Progressive Youth Forum (KPYF) and the Harmony Marathon 2027 – Kwara State @ 60 Diamond Jubilee Event Portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
