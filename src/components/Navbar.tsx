@@ -28,12 +28,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E7E3] no-print">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
           onClick={() => handleGo('home')}
-          className="flex items-center gap-3 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F]"
+          className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F]"
         >
           <img
             src={branding.logoUrl || '/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg'}
@@ -41,7 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             referrerPolicy="no-referrer"
             className="h-9 w-9 rounded-full object-cover border border-[#E2E7E3]"
           />
-          <span className="font-serif text-lg sm:text-xl font-bold tracking-tight text-[#0F1F2E] whitespace-nowrap shrink-0">
+          <span className="font-serif text-base sm:text-lg xl:text-xl font-bold tracking-tight text-[#0F1F2E] whitespace-nowrap shrink-0">
             Kwara Progressive Youth Forum
           </span>
         </button>
@@ -49,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 2: Concise Single-Line Navigation Links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#3B4A42]"
+          className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-medium text-[#3B4A42]"
         >
           <div
             className="relative"
@@ -236,11 +236,29 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </nav>
 
-        {/* Zone 3: Single Primary Action + Mobile Trigger */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Direct Access Actions + Mobile Trigger */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {!firebaseUser ? (
+            <button
+              type="button"
+              onClick={() => signInWithGoogle()}
+              className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-[#0F1F2E] border border-[#CBD5CF] bg-white hover:bg-[#F3F6F4] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Sign In
+            </button>
+          ) : !account?.isAdmin ? (
+            <button
+              type="button"
+              onClick={() => handleGo('membership', 'portal')}
+              className="hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold text-[#0B6E4F] border border-[#0B6E4F]/30 bg-emerald-50/70 hover:bg-emerald-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              My Digital ID
+            </button>
+          ) : null}
+
           <button
             type="button"
-            onClick={() => handleGo(account?.isAdmin ? 'admin' : 'membership')}
+            onClick={() => handleGo(account?.isAdmin ? 'admin' : 'membership', account?.isAdmin ? undefined : 'apply')}
             className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-[#0B6E4F] hover:bg-[#08543C] rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F]"
           >
             {account?.isAdmin ? 'Admin Console' : 'Join KPYF'}
@@ -259,7 +277,37 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="lg:hidden bg-white border-t border-[#E2E7E3] px-4 py-4 space-y-1 max-h-[82vh] overflow-y-auto">
+        <div className="lg:hidden bg-white border-t border-[#E2E7E3] px-4 py-4 space-y-2 max-h-[82vh] overflow-y-auto">
+          <div className="pb-3 border-b border-[#E2E7E3] flex flex-col gap-2">
+            {account?.isAdmin ? (
+              <button
+                type="button"
+                onClick={() => handleGo('admin')}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0F1F2E] text-white text-sm font-semibold"
+              >
+                Open Admin Console
+              </button>
+            ) : !firebaseUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  signInWithGoogle();
+                }}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0F1F2E] text-white text-sm font-semibold"
+              >
+                Sign In (Member / Admin)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleGo('membership', 'portal')}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0B6E4F] text-white text-sm font-semibold"
+              >
+                My Digital ID Card
+              </button>
+            )}
+          </div>
           {(
             [
               ['home', 'Home'],

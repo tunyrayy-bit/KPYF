@@ -85,31 +85,71 @@ function syncUrl(page: PageKey, tab?: string) {
   }
 }
 
+const BOOTSTRAP_CACHE_KEY = 'kpyf_bootstrap_cache_v1';
+
+function readCachedBootstrap(): PublicBootstrapData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(BOOTSTRAP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PublicBootstrapData;
+    return parsed && parsed.settings && parsed.liveCounts ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBootstrap(data: PublicBootstrapData) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function AppShell() {
   const initialRoute = readInitialRoute();
   const [currentPage, setCurrentPage] = useState<PageKey>(initialRoute.page);
   const [memberSubTab, setMemberSubTab] = useState<MemberSubTab | undefined>(initialRoute.memberTab);
   const [marathonTab, setMarathonTab] = useState<MarathonTab>(initialRoute.marathonTab);
-  const [bootstrap, setBootstrap] = useState<PublicBootstrapData | null>(null);
+  const [bootstrap, setBootstrap] = useState<PublicBootstrapData | null>(() => readCachedBootstrap());
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
-  const loadBootstrap = useCallback(async () => {
-    try {
-      const res = await fetch('/api/public/bootstrap');
-      if (!res.ok) {
-        throw new Error('Failed to load KPYF platform data');
+  const loadBootstrap = useCallback(async (withRetries = false) => {
+    const maxAttempts = withRetries ? 4 : 2;
+    if (withRetries) setRetrying(true);
+    let lastError: unknown = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch('/api/public/bootstrap', { cache: 'no-store' });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as PublicBootstrapData;
+        setBootstrap(json);
+        writeCachedBootstrap(json);
+        setLoadError(null);
+        setRetrying(false);
+        return;
+      } catch (err) {
+        lastError = err;
+        if (attempt < maxAttempts) {
+          const delay = Math.min(6000, 1000 * attempt * 1.5);
+          await new Promise((r) => setTimeout(r, delay));
+        }
       }
-      const json = (await res.json()) as PublicBootstrapData;
-      setBootstrap(json);
-      setLoadError(null);
-    } catch (err) {
-      console.error('Bootstrap error:', err);
-      setLoadError('Unable to connect to the KPYF database right now. Please refresh.');
     }
+
+    console.error('Bootstrap error:', lastError);
+    setRetrying(false);
+    setLoadError('Connecting to the live KPYF database is taking longer than expected.');
   }, []);
 
   useEffect(() => {
-    loadBootstrap();
+    loadBootstrap(true);
   }, [loadBootstrap]);
 
   const handleNavigate = (page: PageKey, mTab?: MarathonTab, nextMemberTab?: MemberSubTab) => {
@@ -128,37 +168,74 @@ function AppShell() {
     }
   };
 
-  if (loadError) {
+  if (!bootstrap && loadError) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9F7] p-6">
-        <div className="bg-white border border-[#E2E7E3] rounded-xl p-8 max-w-md text-center space-y-4">
-          <h1 className="font-serif text-2xl font-bold text-[#0F1F2E]">
-            Kwara Progressive Youth Forum
-          </h1>
-          <p className="text-sm text-[#5A6B62]">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => loadBootstrap()}
-            className="px-5 py-2.5 rounded-lg bg-[#0B6E4F] text-white text-xs font-semibold"
-          >
-            Retry Connection
-          </button>
-        </div>
+      <div className="min-h-screen flex flex-col bg-[#F8F9F7] text-[#111814]">
+        <header className="bg-white border-b border-[#E2E7E3]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <img
+                src="/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg"
+                alt="KPYF Logo"
+                className="h-9 w-9 rounded-full object-cover border border-[#E2E7E3]"
+              />
+              <span className="font-serif text-lg sm:text-xl font-bold text-[#0F1F2E]">
+                Kwara Progressive Youth Forum
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadBootstrap(true)}
+              className="px-4 py-2 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-xs font-semibold"
+            >
+              Reconnect
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-white border border-[#E2E7E3] rounded-xl p-8 max-w-md w-full text-center space-y-4">
+            <img
+              src="/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg"
+              alt="KPYF Logo"
+              className="w-16 h-16 rounded-full mx-auto object-cover border-2 border-[#E5A928]"
+            />
+            <h1 className="font-serif text-2xl font-bold text-[#0F1F2E]">
+              Kwara Progressive Youth Forum
+            </h1>
+            <p className="text-sm text-[#5A6B62]">
+              Our database is waking up from idle mode. Please click retry to load the full portal.
+            </p>
+            <button
+              type="button"
+              onClick={() => loadBootstrap(true)}
+              disabled={retrying}
+              className="px-6 py-2.5 rounded-lg bg-[#0B6E4F] hover:bg-[#08543C] text-white text-sm font-semibold disabled:opacity-60"
+            >
+              {retrying ? 'Reconnecting...' : 'Retry Connection'}
+            </button>
+            <p className="text-xs text-[#5A6B62] pt-2 border-t border-[#E2E7E3]">
+              Secretariat: kwaraprogressiveyouthforum@gmail.com
+            </p>
+          </div>
+        </main>
       </div>
     );
   }
 
   if (!bootstrap) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9F7]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9F7] p-6">
         <div className="text-center space-y-3">
           <img
             src="/assets/aistudio/NEW_UPDATED_LOGO_7b984e82.jpeg"
             alt="KPYF Logo"
-            className="w-16 h-16 rounded-full mx-auto object-cover border border-[#E2E7E3]"
+            className="w-16 h-16 rounded-full mx-auto object-cover border-2 border-[#E5A928]"
           />
-          <p className="text-sm font-medium text-[#5A6B62]">
-            Loading Kwara Progressive Youth Forum Platform...
+          <p className="font-serif text-lg font-bold text-[#0F1F2E]">
+            Kwara Progressive Youth Forum
+          </p>
+          <p className="text-xs font-medium text-[#5A6B62]">
+            Loading KPYF &amp; Harmony Marathon 2027 Portal...
           </p>
         </div>
       </div>
@@ -172,6 +249,22 @@ function AppShell() {
         onNavigate={(p, nextMemberTab) => handleNavigate(p, undefined, nextMemberTab)}
         branding={bootstrap.settings.branding}
       />
+
+      {loadError && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950 no-print">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span>Showing your saved copy while reconnecting to the live KPYF database.</span>
+            <button
+              type="button"
+              onClick={() => loadBootstrap(true)}
+              disabled={retrying}
+              className="font-semibold text-[#0B6E4F] hover:underline disabled:opacity-60"
+            >
+              {retrying ? 'Reconnecting...' : 'Retry now'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         {currentPage === 'home' && (
@@ -190,12 +283,12 @@ function AppShell() {
           />
         )}
         {currentPage === 'empowerment' && (
-          <YouthEmpowermentPage data={bootstrap} onRefresh={loadBootstrap} />
+          <YouthEmpowermentPage data={bootstrap} onRefresh={() => loadBootstrap(false)} />
         )}
         {currentPage === 'membership' && (
           <MembershipPage
             data={bootstrap}
-            onRefresh={loadBootstrap}
+            onRefresh={() => loadBootstrap(false)}
             initialSubTab={memberSubTab}
             onSubTabChange={(t) => {
               setMemberSubTab(t);
@@ -214,12 +307,12 @@ function AppShell() {
               setMarathonTab(t);
               syncUrl('marathon', t);
             }}
-            onRefresh={loadBootstrap}
+            onRefresh={() => loadBootstrap(false)}
           />
         )}
         {currentPage === 'contact' && <ContactPage data={bootstrap} />}
         {currentPage === 'admin' && (
-          <AdminDashboard bootstrap={bootstrap} onRefreshPublic={loadBootstrap} />
+          <AdminDashboard bootstrap={bootstrap} onRefreshPublic={() => loadBootstrap(false)} />
         )}
       </main>
 

@@ -75,19 +75,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const token = await user.getIdToken();
       setIdToken(token);
-      const res = await fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = (await res.json()) as AccountProfileBundle;
+      let lastRes: Response | null = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const res = await fetch('/api/auth/me', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          lastRes = res;
+          if (res.ok || res.status < 500) break;
+        } catch {
+          if (attempt === 3) throw new Error('Network error');
+        }
+        await new Promise((r) => setTimeout(r, 800 * attempt));
+      }
+      if (lastRes?.ok) {
+        const data = (await lastRes.json()) as AccountProfileBundle;
         setAccount(data);
         setAuthError(null);
       } else {
-        setAuthError('Signed in, but unable to synchronize account profile.');
+        setAuthError('Signed in, but unable to synchronize account profile right now. Please refresh.');
       }
     } catch (err) {
       console.error('Auth sync error:', err);
-      setAuthError('Unable to verify session with server.');
+      setAuthError('Unable to verify session with server. Please try again.');
     } finally {
       setLoading(false);
     }

@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { count, desc, eq, asc, and, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from './src/db/index.ts';
+import { db, withDbRetry } from './src/db/index.ts';
 import {
   athletes,
   auditLogs,
@@ -60,13 +60,33 @@ const UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
 let seedPromise: Promise<void> | null = null;
 async function ensureSeedOnce() {
   if (!seedPromise) {
-    seedPromise = ensureInitialSeedData().catch((err) => {
+    seedPromise = withDbRetry(() => ensureInitialSeedData(), 3).catch((err) => {
       seedPromise = null;
       throw err;
     });
   }
   await seedPromise;
 }
+
+const BOOTSTRAP_CACHE_TTL_MS = 15_000;
+let cachedBootstrap: Record<string, unknown> | null = null;
+let cachedBootstrapAt = 0;
+
+function invalidateBootstrapCache() {
+  cachedBootstrapAt = 0;
+}
+
+// Keep public bootstrap fresh automatically after any successful mutation
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) {
+        invalidateBootstrapCache();
+      }
+    });
+  }
+  next();
+});
 
 function sanitizeCsvCell(value: unknown): string {
   const str = String(value ?? '').replace(/\r?\n/g, ' ');
@@ -215,11 +235,11 @@ app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// Public bootstrap data (never leaks PII, unverified results, or unconfirmed sponsors)
-app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) => {
-  try {
+async function buildPublicBootstrapPayload() {
+  return withDbRetry(async () => {
     await ensureSeedOnce();
 
+    // Batch 1: Core settings & public content (keeps pool pressure low during cold starts)
     const [
       settingsRows,
       publishedProgrammes,
@@ -229,17 +249,6 @@ app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) =>
       publishedNews,
       publicPublications,
       publicGallery,
-      confirmedSponsors,
-      scheduleRows,
-      routeRows,
-      verifiedResults,
-      publicIdeas,
-      memberApprovedCount,
-      memberTotalCount,
-      athleteTotalCount,
-      athleteVerifiedCount,
-      volunteerTotalCount,
-      ideaTotalCount,
     ] = await Promise.all([
       db.select().from(siteSettings),
       db
@@ -257,6 +266,22 @@ app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) =>
         .orderBy(desc(newsPosts.publishedAt)),
       db.select().from(publications).orderBy(desc(publications.publishedAt)),
       db.select().from(galleryItems).orderBy(desc(galleryItems.createdAt)),
+    ]);
+
+    // Batch 2: Marathon, community ideas, confirmed sponsors & live counts
+    const [
+      confirmedSponsors,
+      scheduleRows,
+      routeRows,
+      verifiedResults,
+      publicIdeas,
+      memberApprovedCount,
+      memberTotalCount,
+      athleteTotalCount,
+      athleteVerifiedCount,
+      volunteerTotalCount,
+      ideaTotalCount,
+    ] = await Promise.all([
       db
         .select({
           id: sponsors.id,
@@ -310,7 +335,7 @@ app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) =>
       ? routeRows.filter((p) => p.approved)
       : routeRows.filter((p) => p.pointType === 'start' || p.pointType === 'finish');
 
-    res.json({
+    return {
       settings,
       programmes: publishedProgrammes,
       events: publicEvents,
@@ -334,9 +359,29 @@ app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) =>
         volunteerApplications: Number(volunteerTotalCount[0]?.value ?? 0),
         communityIdeas: Number(ideaTotalCount[0]?.value ?? 0),
       },
-    });
+    };
+  }, 3);
+}
+
+// Public bootstrap data (never leaks PII, unverified results, or unconfirmed sponsors)
+app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) => {
+  const now = Date.now();
+  if (cachedBootstrap && now - cachedBootstrapAt < BOOTSTRAP_CACHE_TTL_MS) {
+    res.setHeader('X-Data-Cache', 'hit');
+    return res.json(cachedBootstrap);
+  }
+  try {
+    const payload = await buildPublicBootstrapPayload();
+    cachedBootstrap = payload;
+    cachedBootstrapAt = Date.now();
+    res.setHeader('X-Data-Cache', 'miss');
+    res.json(payload);
   } catch (error) {
     console.error('Bootstrap fetch failed:', error);
+    if (cachedBootstrap) {
+      res.setHeader('X-Data-Cache', 'stale-fallback');
+      return res.json(cachedBootstrap);
+    }
     res.status(500).json({ error: 'Unable to load platform data.' });
   }
 });
@@ -2877,6 +2922,18 @@ async function startServer() {
   const port = Number(process.env.PORT || 3000);
   app.listen(port, '0.0.0.0', () => {
     console.log(`KPYF & Harmony Marathon server running on http://0.0.0.0:${port}`);
+    // Warm up Cloud SQL pool & bootstrap cache right after bind so visitors load instantly
+    setImmediate(() => {
+      buildPublicBootstrapPayload()
+        .then((payload) => {
+          cachedBootstrap = payload;
+          cachedBootstrapAt = Date.now();
+          console.log('KPYF public bootstrap cache warmed.');
+        })
+        .catch((err) => {
+          console.warn('Initial bootstrap warm-up deferred:', err instanceof Error ? err.message : err);
+        });
+    });
   });
 }
 
