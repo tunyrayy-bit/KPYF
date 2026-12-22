@@ -38,7 +38,7 @@ import {
 import { ensureInitialSeedData } from './src/db/seed.ts';
 import {
   ADMIN_ROLES,
-  AuthRequest,
+  type AuthRequest,
   optionalAuth,
   requireAuth,
   requireRole,
@@ -46,7 +46,7 @@ import {
 import { recordAuditLog } from './src/lib/audit.ts';
 import {
   getMailProviderStatus,
-  RegistrationNotificationType,
+  type RegistrationNotificationType,
   retrySavedEmailNotification,
   sendAndRecordEmail,
 } from './src/lib/mailer.ts';
@@ -364,7 +364,8 @@ async function buildPublicBootstrapPayload() {
 }
 
 // Public bootstrap data (never leaks PII, unverified results, or unconfirmed sponsors)
-app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) => {
+app.get('/api/public/bootstrap', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const now = Date.now();
   if (cachedBootstrap && now - cachedBootstrapAt < BOOTSTRAP_CACHE_TTL_MS) {
     res.setHeader('X-Data-Cache', 'hit');
@@ -382,7 +383,11 @@ app.get('/api/public/bootstrap', optionalAuth, async (_req: AuthRequest, res) =>
       res.setHeader('X-Data-Cache', 'stale-fallback');
       return res.json(cachedBootstrap);
     }
-    res.status(500).json({ error: 'Unable to load platform data.' });
+    const detail = error instanceof Error ? error.message : 'Database connection error';
+    res.status(503).json({
+      error: 'Unable to load live platform data right now.',
+      detail,
+    });
   }
 });
 
@@ -2913,9 +2918,24 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    app.use(express.static(distDir, { index: false }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.setHeader('Cache-Control', 'no-cache');
+      try {
+        const html = fs.readFileSync(indexHtmlPath, 'utf8');
+        if (cachedBootstrap) {
+          const safeJson = JSON.stringify(cachedBootstrap).replace(/</g, '\\u003c');
+          const injected = html.replace(
+            '</head>',
+            `<script>window.__KPYF_INITIAL_BOOTSTRAP__=${safeJson};</script></head>`
+          );
+          return res.status(200).type('html').send(injected);
+        }
+        return res.status(200).type('html').send(html);
+      } catch {
+        return res.sendFile(indexHtmlPath);
+      }
     });
   }
 
