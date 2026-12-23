@@ -76,4 +76,9 @@ export async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Pro
 }
 
 const pool = createPool();
+export { pool };
 export const db = drizzle(pool, { schema });
+
+export async function checkDbConnection(): Promise<void> {
+  await withDbRetry(() => pool.query('SELECT 1'), 2);
+}

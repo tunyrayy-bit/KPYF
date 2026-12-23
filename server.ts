@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { count, desc, eq, asc, and, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, withDbRetry } from './src/db/index.ts';
+import { db, pool, checkDbConnection, withDbRetry } from './src/db/index.ts';
 import {
   athletes,
   auditLogs,
@@ -135,9 +135,21 @@ async function markDraftsCompleted(
   }
 }
 
-// Health check
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'kpyf-platform' });
+// Health check (verifies live Cloud SQL connection)
+app.get('/api/health', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    await checkDbConnection();
+    res.json({ ok: true, service: 'kpyf-platform', db: 'connected' });
+  } catch (error) {
+    console.error('Database health check failed:', error);
+    res.status(503).json({
+      ok: false,
+      service: 'kpyf-platform',
+      db: 'unavailable',
+      error: error instanceof Error ? error.message : 'Database connection error',
+    });
+  }
 });
 
 // Authenticated user session + linked member/athlete profiles
@@ -2923,6 +2935,11 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   app.use('/uploads', express.static(UPLOADS_DIR));
 
+  // Return JSON 404 for any unknown API route instead of serving HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -2953,7 +2970,7 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`KPYF & Harmony Marathon server running on http://0.0.0.0:${port}`);
     // Warm up Cloud SQL pool & bootstrap cache right after bind so visitors load instantly
     setImmediate(() => {
@@ -2968,6 +2985,17 @@ async function startServer() {
         });
     });
   });
+
+  const shutdown = () => {
+    server.close(() => {
+      pool
+        .end()
+        .catch(() => {})
+        .finally(() => process.exit(0));
+    });
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer();
